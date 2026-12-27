@@ -111,10 +111,10 @@ print((OUT / "metrics.csv").read_text())
 
 # Detection maps (continuous score)
 fig, ax = plt.subplots(3, 4, figsize=(12, 9.6), layout="constrained"); ax = ax.ravel()
-ax[0].imshow(y.reshape(h, w), cmap="gray"); ax[0].set_title("Ground truth (class 1)")
+ax[0].imshow(y.reshape(h, w), cmap="gray"); ax[0].set_title("Ground truth (class 1)", fontsize=16)
 for a, (n, v) in zip(ax[1:], S.items()):
     lo, hi = np.percentile(v, [1, 99.9])
-    a.imshow(v.reshape(h, w), cmap="inferno", vmin=lo, vmax=hi); a.set_title(n)
+    a.imshow(v.reshape(h, w), cmap="inferno", vmin=lo, vmax=hi); a.set_title(n, fontsize=16)
 for a in ax: a.axis("off")
 fig.savefig(OUT / "detection_maps.png", dpi=130); plt.close(fig)
 
@@ -124,17 +124,20 @@ fig, ax = plt.subplots(3, 4, figsize=(12, 9.6), layout="constrained"); ax = ax.r
 cmap = ListedColormap(colors)
 for a, (n, pred) in zip(ax, [("Ground truth", y), *preds.items()]):
     cat = np.select([y & pred, ~y & pred, y & ~pred], [1, 2, 3], 0)
-    a.imshow(cat.reshape(h, w), cmap=cmap, vmin=0, vmax=3, interpolation="nearest"); a.set_title(n)
+    a.imshow(cat.reshape(h, w), cmap=cmap, vmin=0, vmax=3, interpolation="nearest")
+    a.set_title(n, fontsize=16)
 for a in ax: a.axis("off")
-ax[11].legend(handles=[Patch(color=c, label=l) for c, l in zip(colors, ["TN", "TP", "FP", "FN"])], loc="center")
+ax[11].legend(handles=[Patch(color=c, label=l) for c, l in zip(colors, ["TN", "TP", "FP", "FN"])],
+              loc="center", fontsize=13)
 fig.savefig(OUT / "classification_maps.png", dpi=130); plt.close(fig)
 
-plt.figure(figsize=(7, 5))
+fig, ax = plt.subplots(figsize=(9, 5), layout="constrained")
 for n, v in S.items():
     pr, rc, _ = precision_recall_curve(y, v)
-    plt.plot(rc, pr, label=f"{n} (AP {average_precision_score(y, v):.3f})")
-plt.xlabel("Recall"); plt.ylabel("Precision"); plt.legend(fontsize=8); plt.grid(alpha=.3)
-plt.tight_layout(); plt.savefig(OUT / "pr_curves.png", dpi=130)
+    ax.plot(rc, pr, label=f"{n} (AP {average_precision_score(y, v):.3f})")
+ax.set_xlabel("Recall"); ax.set_ylabel("Precision"); ax.grid(alpha=.3)
+fig.legend(loc="outside right upper", fontsize=8)
+fig.savefig(OUT / "pr_curves.png", dpi=130)
 
 # Where do false positives come from?
 for n, pred in preds.items():
