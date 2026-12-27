@@ -111,10 +111,10 @@ print((OUT / "metrics.csv").read_text())
 
 # Detection maps (continuous score)
 fig, ax = plt.subplots(3, 4, figsize=(12, 9.6), layout="constrained"); ax = ax.ravel()
-ax[0].imshow(y.reshape(h, w), cmap="gray"); ax[0].set_title("Ground truth (class 1)", fontsize=16)
+ax[0].imshow(y.reshape(h, w), cmap="gray"); ax[0].set_title("Ground truth (class 1)")
 for a, (n, v) in zip(ax[1:], S.items()):
     lo, hi = np.percentile(v, [1, 99.9])
-    a.imshow(v.reshape(h, w), cmap="inferno", vmin=lo, vmax=hi); a.set_title(n, fontsize=16)
+    a.imshow(v.reshape(h, w), cmap="inferno", vmin=lo, vmax=hi); a.set_title(n)
 for a in ax: a.axis("off")
 fig.savefig(OUT / "detection_maps.png", dpi=130); plt.close(fig)
 
@@ -124,20 +124,17 @@ fig, ax = plt.subplots(3, 4, figsize=(12, 9.6), layout="constrained"); ax = ax.r
 cmap = ListedColormap(colors)
 for a, (n, pred) in zip(ax, [("Ground truth", y), *preds.items()]):
     cat = np.select([y & pred, ~y & pred, y & ~pred], [1, 2, 3], 0)
-    a.imshow(cat.reshape(h, w), cmap=cmap, vmin=0, vmax=3, interpolation="nearest")
-    a.set_title(n, fontsize=16)
+    a.imshow(cat.reshape(h, w), cmap=cmap, vmin=0, vmax=3, interpolation="nearest"); a.set_title(n)
 for a in ax: a.axis("off")
-ax[11].legend(handles=[Patch(color=c, label=l) for c, l in zip(colors, ["TN", "TP", "FP", "FN"])],
-              loc="center", fontsize=13)
+ax[11].legend(handles=[Patch(color=c, label=l) for c, l in zip(colors, ["TN", "TP", "FP", "FN"])], loc="center")
 fig.savefig(OUT / "classification_maps.png", dpi=130); plt.close(fig)
 
-fig, ax = plt.subplots(figsize=(9, 5), layout="constrained")
+plt.figure(figsize=(7, 5))
 for n, v in S.items():
     pr, rc, _ = precision_recall_curve(y, v)
-    ax.plot(rc, pr, label=f"{n} (AP {average_precision_score(y, v):.3f})")
-ax.set_xlabel("Recall"); ax.set_ylabel("Precision"); ax.grid(alpha=.3)
-fig.legend(loc="outside right upper", fontsize=8)
-fig.savefig(OUT / "pr_curves.png", dpi=130)
+    plt.plot(rc, pr, label=f"{n} (AP {average_precision_score(y, v):.3f})")
+plt.xlabel("Recall"); plt.ylabel("Precision"); plt.legend(fontsize=8); plt.grid(alpha=.3)
+plt.tight_layout(); plt.savefig(OUT / "pr_curves.png", dpi=130)
 
 # Where do false positives come from?
 for n, pred in preds.items():
@@ -172,3 +169,16 @@ for n, v in S.items():
 
 plt.imsave(MAPS / "ground_truth.png", np.kron(y.reshape(h, w), np.ones((4, 4))), cmap="gray")
 print(f"Per-method maps written to {MAPS}")
+
+# Checks quoted in the report
+d = X[y].mean(0)
+U = np.stack([X[lab == c].mean(0) for c in range(2, 17)], axis=1)
+res = d - U @ (np.linalg.pinv(U) @ d)
+print(f"OSP residual ratio: {np.linalg.norm(res) / np.linalg.norm(d):.6f}")
+
+row_med = np.median(-S["CMD"].reshape(h, w), axis=1)   # CMD distance per row
+r = row_med.argmin()
+print(f"row (1-based): {r+1}, CMD median: {row_med[r]:.2f}, typical: {np.median(row_med):.2f}")
+
+dif = np.abs(np.diff(cube, axis=0)).mean(axis=(1, 2))  # adjacent-row difference
+print(f"to row above/below: {dif[r-1]:.2f} {dif[r]:.2f}, image average: {dif.mean():.2f}")
