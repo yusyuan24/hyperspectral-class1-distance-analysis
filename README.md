@@ -1,27 +1,18 @@
 # 高光譜影像第 1 類距離量測與分類分析
 
-本專案針對 Purdue 高光譜影像中的 **第 1 類（Alfalfa）**，實作並比較多種距離／相似度量測方法，並輸出定量指標、偵測圖、分類圖、PR 曲線，以及各方法的 TIFF/PNG 結果。
-
-## 功能
-
-- 計算 10 種光譜、統計與空間距離量測。
-- 計算 AUC、AP、混淆矩陣數量、精確率、召回率、F1、Youden 閾值指標與留出驗證 AP。
-- 產生第 1 類偵測圖與閾值分類圖。
-- 同時輸出彩色影像與 TIFF 科學資料。
-- 使用固定亂數種子，使留出驗證結果可重現。
+本專案使用 Purdue 高光譜影像分析第 1 類（Alfalfa），比較光譜距離、統計距離、匹配濾波器、OSP 與 CEM 偵測結果，並輸出分類圖、評估指標與類別間距離分析。
 
 ## 資料與目標
 
-腳本預期的資料配置如下：
+資料可放在專案根目錄或 `purdue/` 子目錄，檔案配置如下：
 
 ```text
 專案資料夾/
-├── class1_distance.py
+├── hyperspectral_class1_distance_analysis.py
 ├── purdue/
 │   ├── purdue.mat
 │   └── groundmap.tif
 └── results/
-    └── color_maps/
 ```
 
 | 項目 | 內容 |
@@ -33,105 +24,71 @@
 | 光譜波段數 | 202 |
 | 第 1 類像元數 | 54 |
 
-腳本會優先尋找專案根目錄中的資料，若不存在再尋找 `purdue/` 資料夾。目標光譜使用所有第 1 類訓練像元的平均光譜。所有非目標像元（包含未標註像元）都視為負樣本。
+腳本會優先讀取專案根目錄中的資料，若不存在再讀取 `purdue/`。目標光譜為所有第 1 類像元的平均光譜；其他所有像元，包括標籤為 0 的未標註背景，均視為非目標。
 
-## 方法
+## 分析方法
+
+類別 1 偵測共比較 10 種方法。距離型方法會反轉分數方向，讓所有方法遵循相同判讀方式：**分數越高，越像第 1 類**。
 
 | 方法 | 說明 |
 |---|---|
-| SAM | 光譜角映射 |
+| SAM | 光譜角距離 |
 | SID | 光譜資訊散度 |
-| OPD | 正交投影散度 |
-| CMD | 共變異數馬氏距離 |
-| RMD | 自相關馬氏距離 |
-| CMFD | 共變異數匹配濾波差值 |
-| RMFD | 自相關匹配濾波差值 |
-| BHAD | 以 5 × 5 鄰域計算的 Bhattacharyya 距離 |
-| OSP | 正交子空間投影 |
+| OPD | 正交投影距離 |
+| CMD | 共變異數 Mahalanobis 距離 |
+| RMD | 自相關矩陣 Mahalanobis 距離 |
+| CMFD | 共變異數匹配濾波器 |
+| RMFD | 自相關矩陣匹配濾波器 |
+| OSP（no0） | 排除標籤 0，以第 2、10 類光譜建立干擾子空間的正交子空間投影 |
+| OSP（with0） | 將標籤 0 加入干擾子空間的正交子空間投影 |
 | CEM | 限制能量最小化 |
 
-程式會對原始距離取負號，因此所有分數統一為：
-
-```text
-分數越高 = 越像第 1 類
-```
-
-## 執行環境
-
-### 必要套件
-
-- Python 3
-- NumPy
-- SciPy
-- tifffile
-- Matplotlib
-- scikit-learn
-
-安裝相依套件：
-
-```powershell
-python -m pip install numpy scipy tifffile matplotlib scikit-learn
-```
-
-## 使用方式
-
-將 `purdue.mat` 與 `groundmap.tif` 放在專案根目錄或 `purdue/` 資料夾後執行：
-
-```powershell
-python class1_distance.py
-```
-
-腳本會將 NumPy BLAS 執行緒數設為 1，以降低大量小矩陣運算的執行成本。
-
-## 輸出
-
-### 彙整影像
-
-| 路徑 | 說明 |
-|---|---|
-| `results/metrics.csv` | 各方法的定量比較表 |
-| `results/detection_maps.png` | 連續分數偵測圖 |
-| `results/classification_maps.png` | TN/TP/FP/FN 閾值分類圖 |
-| `results/pr_curves.png` | 精確率–召回率曲線 |
-
-### 個別方法檔案
-
-`results/color_maps/` 包含：
-
-- `METHOD_score.tif`: float32 連續分數圖
-- `METHOD_detection.tif`: uint8 二值分類圖
-- `METHOD_score_color.png`: 彩色偵測圖
-- `METHOD_detection_color.png`: TN/TP/FP/FN 分類圖
-- `ground_truth.png`: 地面真值預覽圖
+另外會計算類別間的 SAM 角度，以及 Bhattacharyya 距離矩陣。Bhattacharyya 矩陣以全域共變異數進行 50% 收縮正則化；PCA 10 維版本則作為類別相似度排序的參考。
 
 ## 評估方式
 
-每種方法的分類閾值以完整地面真值資料的最大 F1 選定；連續分數另外計算 AUC 與 AP。由於第 1 類僅有 54 個像元，AP 與 F1 比整體準確率更能反映偵測品質。
+- 以 AUC 評估每種方法的連續分數排序能力。
+- 分類圖使用最大化 F1 的閾值；另計算最大化 Pd − Pf 的 Youden 閾值作為參考。
+- `metrics.csv` 包含兩種閾值下的混淆矩陣數量、Pd、Pm、Pf、precision 與 F1。
+- 閾值以整張地面真值選定，因此屬於最佳操作點，不代表獨立測試集上的泛化表現。
+- 留出檢查固定亂數種子並重複 5 次，每次以一半第 1 類像元估計目標光譜，並在未參與該次訓練的像元上計算 AUC。
 
-程式執行 5 次可重現的留出驗證：每次使用一半第 1 類像元建立目標光譜，再對未參與訓練的像元進行評估，並輸出各方法的平均 AP 與標準差。
+## 執行環境與使用方式
 
-## 範例結果
+必要套件：Python 3、NumPy、SciPy、tifffile、Matplotlib、scikit-learn。
 
-目前資料產出的 `metrics.csv` 中，各方法的主要結果如下：
+```powershell
+python -m pip install numpy scipy tifffile matplotlib scikit-learn
+python hyperspectral_class1_distance_analysis.py
+```
 
-| 方法 | AUC | AP | F1 |
-|---|---:|---:|---:|
-| BHAD | 0.9999 | 0.9769 | 0.9346 |
-| CMFD | 0.9869 | 0.8001 | 0.8113 |
-| RMFD | 0.9869 | 0.8001 | 0.8113 |
-| CEM | 0.9869 | 0.8001 | 0.8113 |
-| SID | 0.9784 | 0.4002 | 0.4074 |
+腳本會在專案資料夾建立 `results/` 與其 `detection/`、`classification/`、`error/` 子目錄。
 
-上述數值僅代表此資料集與閾值設定。由於留出驗證使用固定 NumPy 亂數種子，重新執行應可重現相同結果。
+## 輸出檔案
+
+| 路徑 | 說明 |
+|---|---|
+| `results/metrics.csv` | AUC 排名，以及最大 F1 與 Youden 閾值下的評估指標 |
+| `results/errors_by_class.csv` | 各方法的漏判數，以及依真實類別區分的誤判數 |
+| `results/comparison.csv` | 方法群組比較，以及 CEM 兩種分類圖對第 1 類的比較 |
+| `results/holdout_auc.csv` | 5 次留出檢查的 AUC 平均值與標準差 |
+| `results/all_detection.png` | 所有方法的連續分數偵測圖 |
+| `results/all_classification.png` | 所有方法的二元分類圖 |
+| `results/all_errors.png` | 所有方法的錯誤圖，區分 TN、FN、FP、TP |
+| `results/roc.png` | 線性及對數 Pf 軸的 ROC 曲線 |
+| `results/detection/` | 各方法個別的連續分數圖 |
+| `results/classification/` | 各方法個別的二元分類圖 |
+| `results/error/` | 各方法個別的錯誤圖 |
+| `results/cem_map1_detection.png` | CEM 類別 1 偵測圖 |
+| `results/cem_map2_classification_1to16.png` | CEM 對第 1 至 16 類的分類圖 |
+| `results/cem_map2_per_class.csv` | CEM 各類別的像元數與分類正確率 |
+| `results/matrix_SAM_degrees.csv`、`.png` | 類別間 SAM 角度矩陣 |
+| `results/matrix_Bhattacharyya.csv`、`.png` | 正則化後的類別間 Bhattacharyya 距離矩陣 |
+| `results/similar_classes.csv` | SAM、Bhattacharyya 與 PCA 10 維 Bhattacharyya 的前 10 組相似類別 |
+| `results/scanline_diagnostics.csv` | 逐列 CMD 中位數及相鄰列差異 |
+
+CEM 16 類分類圖的整體正確率只在有標籤的像元上計算；圖中未標註區域以 0 顯示。
 
 ## 資料與產生檔案
 
-依照 `.gitignore` 設定，`purdue/` 與 `results/` 不納入 Git 追蹤。原始資料請放在 `purdue/`，執行後產生的結果請保留在 `results/`。
-
-## 注意事項
-
-- BHAD 使用 5 × 5 空間鄰域，因此具有空間平滑效果。
-- BHAD 的共變異數會與全圖共變異數混合，以降低小樣本估計的不穩定性。
-- CMFD 與 RMFD 需要反矩陣，可能受共變異數／自相關矩陣病態程度影響。
-- OSP 將第 2–16 類平均光譜作為不要目標子空間。
-- 所有結果圖在視覺化時都使用相同的 145 × 145 空間格點。
+依照 `.gitignore` 設定，`purdue/` 與 `results/` 不納入 Git 追蹤。請自行提供輸入資料，並在本機查看腳本產生的結果。
