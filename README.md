@@ -75,7 +75,9 @@ python hyperspectral_class1_distance_analysis.py
 | `results/all_detection.png` | 所有方法的連續分數偵測圖 |
 | `results/all_classification.png` | 所有方法的二元分類圖 |
 | `results/all_errors.png` | 所有方法的錯誤圖，區分 TN、FN、FP、TP |
-| `results/roc.png` | 線性及對數 Pf 軸的 ROC 曲線 |
+| `results/roc.png` | 線性及對數 Pf 軸的雙圖組合 ROC 曲線；圖示位於繪圖區下方的圖外 |
+| `results/roc_linear.png` | 線性 Pf 軸的獨立 ROC 曲線；圖示位於繪圖區下方的圖外 |
+| `results/roc_log.png` | 對數 Pf 軸的獨立 ROC 曲線；圖示位於繪圖區下方的圖外 |
 | `results/detection/` | 各方法個別的連續分數圖 |
 | `results/classification/` | 各方法個別的二元分類圖 |
 | `results/error/` | 各方法個別的錯誤圖 |
