@@ -1,6 +1,6 @@
 """Class-1 detection, OSP / CEM, Bhattacharyya and SAM class matrices (Purdue).
 Usage: python hyperspectral_class1_distance_analysis.py   (purdue.mat and groundmap.tif in this folder or ./purdue/)
-All maps are grayscale and every score is oriented so that BRIGHTER = MORE LIKE THE TARGET.
+All maps are grayscale (the ROC plot is in colour) and every score is oriented so that BRIGHTER = MORE LIKE THE TARGET.
 
 Decision rule: pixel is T (class 1) if score >= threshold, otherwise F.
   Main threshold : the score that maximises F1 (used for all classification / error maps).
@@ -133,15 +133,35 @@ grid(OUT/"all_errors.png", err, legend=legend)
 styles, marks = ["-", "--", "-.", ":"], ["o", "s", "^", "D", "v", "x"]
 order = sorted(S, key=lambda n: -E[n][0])
 f, ax = plt.subplots(1, 2, figsize=(15, 6), layout="constrained")
+roc_axes = []
 for i, n in enumerate(order):
     fpr, tpr, _ = roc_curve(y, S[n])
+    label = f"{n} (AUC {E[n][0]:.4f})"
     for a in ax:
-        a.plot(fpr, tpr, styles[i % 4], lw=1.3, color=str((i % 3)*0.25), marker=marks[i % 6], ms=4,
-               markevery=(0.02*(i % 5), 0.12), label=f"{n} (AUC {E[n][0]:.4f})")
+        a.plot(fpr, tpr, styles[i % 4], lw=1.3, color=plt.cm.tab20([0, 2, 4, 6, 8, 10, 12, 16, 18, 14, 1][i]), marker=marks[i % 6], ms=4,
+               markevery=(0.02*(i % 5), 0.12), label=label)
 for a, t in zip(ax, ["ROC (linear Pf)", "ROC (log Pf)"]):
     a.set_xlabel("Pf"); a.set_ylabel("Pd"); a.set_title(t); a.grid(alpha=.3)
-ax[1].set_xscale("log"); ax[1].set_xlim(1e-4, 1); ax[0].legend(fontsize=8, loc="lower right")
-f.savefig(OUT/"roc.png", dpi=150); plt.close(f)
+ax[1].set_xscale("log"); ax[1].set_xlim(1e-4, 1)
+handles, labels = ax[0].get_legend_handles_labels()
+f.legend(handles, labels, fontsize=8, loc="outside lower center", ncol=4)
+f.savefig(OUT/"roc.png", dpi=150, bbox_inches="tight"); plt.close(f)
+
+for filename, title, log_scale in [
+    ("roc_linear.png", "ROC (linear Pf)", False),
+    ("roc_log.png", "ROC (log Pf)", True),
+]:
+    fig, axis = plt.subplots(figsize=(7.5, 6), layout="constrained")
+    for i, n in enumerate(order):
+        fpr, tpr, _ = roc_curve(y, S[n])
+        axis.plot(fpr, tpr, styles[i % 4], lw=1.3, color=plt.cm.tab20([0, 2, 4, 6, 8, 10, 12, 16, 18, 14, 1][i]), marker=marks[i % 6], ms=4,
+                   markevery=(0.02*(i % 5), 0.12), label=f"{n} (AUC {E[n][0]:.4f})")
+    axis.set_xlabel("Pf"); axis.set_ylabel("Pd"); axis.set_title(title); axis.grid(alpha=.3)
+    if log_scale:
+        axis.set_xscale("log"); axis.set_xlim(1e-4, 1)
+    handles, labels = axis.get_legend_handles_labels()
+    fig.legend(handles, labels, fontsize=8, loc="outside lower center", ncol=2)
+    fig.savefig(OUT/filename, dpi=150, bbox_inches="tight"); plt.close(fig)
 
 # ---------------------------------------------------------------- tables
 ranking = sorted(E, key=lambda n: -E[n][0])
@@ -258,27 +278,6 @@ with open(OUT/"similar_classes.csv", "w", encoding="utf-8") as f:
     for name, M_ in (("SAM_deg", SAM), ("Bhattacharyya", BD), ("Bhattacharyya_PCA10", BD_pca)):
         pairs = sorted((M_[i, j], i+1, j+1) for i in range(16) for j in range(i+1, 16))
         f.write("".join(f"{name},{k},{i},{j},{v:.4f}\n" for k, (v, i, j) in enumerate(pairs[:10], 1)))
-
-# ---------------------------------------------------------------- scan-line diagnostic
-# Adapted from class1_distance.py. CMD is stored as a negative squared distance.
-# Adjacent-row difference is mean absolute difference over columns and bands.
-cmd_row_median = np.median(-S["CMD"].reshape(h, w), axis=1)
-row_diff = np.abs(np.diff(cube, axis=0)).mean(axis=(1, 2))
-lowest_row = int(np.argmin(cmd_row_median))
-with open(OUT/"scanline_diagnostics.csv", "w", encoding="utf-8") as f:
-    f.write("row_1based,CMD_squared_median,mean_abs_diff_above,mean_abs_diff_below\n")
-    for r in range(h):
-        above = f"{row_diff[r-1]:.6f}" if r > 0 else ""
-        below = f"{row_diff[r]:.6f}" if r < h-1 else ""
-        f.write(f"{r+1},{cmd_row_median[r]:.6f},{above},{below}\n")
-print(f"Lowest CMD median row (1-based): {lowest_row+1}, "
-      f"CMD median: {cmd_row_median[lowest_row]:.2f}, "
-      f"whole-image CMD median: {np.median(-S['CMD']):.2f}")
-if lowest_row > 0:
-    print(f"Mean absolute difference to row above: {row_diff[lowest_row-1]:.2f}")
-if lowest_row < h-1:
-    print(f"Mean absolute difference to row below: {row_diff[lowest_row]:.2f}")
-print(f"Mean absolute adjacent-row difference, whole image: {row_diff.mean():.2f}")
 
 # ---------------------------------------------------------------- console summary
 print((OUT/"metrics.csv").read_text())
